@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>油畫風格 3D 運河場景 - Three.js PBR</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #9ec9de;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      color: #f4f4f6;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      display: block;
+      position: relative;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 載入狀態遮罩（首幀渲染完成後自動隱藏） */
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(160deg, #9ec9de 0%, #d5e6ed 60%, #e5c3c6 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 40;
+      transition: opacity 0.45s ease;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 3.5px solid rgba(255, 255, 255, 0.45);
+      border-top-color: #2b566b;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    #loading-text {
+      color: #1f3340;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      background: rgba(255, 255, 255, 0.72);
+      padding: 6px 14px;
+      border-radius: 20px;
+    }
+
+    /* 右上角可收合控制面板（預設收合） */
+    #ui-wrapper {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+    #toggle-panel-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 15px;
+      background: rgba(22, 25, 32, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      color: #ffd166;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: all 0.2s ease;
+    }
+    #toggle-panel-btn:hover {
+      background: rgba(32, 36, 46, 0.94);
+      transform: translateY(-1px);
+    }
+    #toggle-panel-btn .chevron {
+      display: inline-block;
+      transition: transform 0.25s ease;
+      font-size: 11px;
+    }
+    #ui-wrapper.expanded #toggle-panel-btn .chevron {
+      transform: rotate(180deg);
+    }
+
+    #ui-panel {
+      margin-top: 8px;
+      width: 280px;
+      background: rgba(22, 25, 32, 0.9);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+      transform-origin: top right;
+      transition: opacity 0.22s ease, transform 0.22s ease, max-height 0.28s ease;
+      overflow: hidden;
+    }
+    #ui-panel.collapsed {
+      opacity: 0;
+      transform: scale(0.95) translateY(-6px);
+      pointer-events: none;
+      max-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      margin-top: 0;
+      border-width: 0;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffd166;
+      margin-bottom: 8px;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      font-size: 10px;
+      background: rgba(255, 209, 102, 0.18);
+      color: #ffd166;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+
+    /* 早、中、傍晚三段式情境切換按鈕 */
+    .time-presets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: rgba(12, 14, 18, 0.55);
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .preset-btn {
+      padding: 7px 4px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #c8cdd6;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .preset-btn:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .preset-btn.active {
+      background: linear-gradient(135deg, #ffd166 0%, #f4a261 100%);
+      color: #181a20;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(244, 162, 97, 0.35);
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.1);
+      margin: 12px 0;
+    }
+
+    .control-group {
+      margin-bottom: 11px;
+    }
+    .control-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 5px;
+      color: #d6dae2;
+    }
+    .control-group label span {
+      font-variant-numeric: tabular-nums;
+      color: #ffd166;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      accent-color: #ffd166;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    #btn-reset {
+      width: 100%;
+      margin-top: 6px;
+      padding: 9px 12px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f4f4f6;
+      font-weight: 600;
+      font-size: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    #btn-reset:hover {
+      background: rgba(255, 209, 102, 0.22);
+      border-color: #ffd166;
+      color: #ffd166;
+    }
+
+    /* 左下角操作提示 */
+    .hint {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      background: rgba(22, 25, 32, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 12px;
+      color: #e2e6ee;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    #error-box {
+      display: none;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(165, 32, 32, 0.94);
+      color: #fff;
+      padding: 16px 22px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      z-index: 50;
+      max-width: 88vw;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    @media (max-width: 600px) {
+      #ui-wrapper {
+        top: 10px;
+        right: 10px;
+      }
+      #ui-panel {
+        width: 250px;
+        padding: 13px;
+      }
+      .hint {
+        font-size: 11px;
+        bottom: 10px;
+        left: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <div id="loading-text">正在繪製油畫厚塗 PBR 場景...</div>
+  </div>
+
+  <!-- 右上角可收合設定面板（預設為收合狀態） -->
+  <div id="ui-wrapper">
+    <button id="toggle-panel-btn" type="button" aria-expanded="false">
+      <span>🎨 情境與油畫設定</span>
+      <span class="chevron">▼</span>
+    </button>
+
+    <div id="ui-panel" class="collapsed">
+      <div class="section-title">時段光影情境 <span class="badge" id="current-mood-label">正午艷陽</span></div>
+      <div class="time-presets">
+        <button type="button" class="preset-btn" data-preset="morning">
+          <span>🌅</span>
+          <span>早晨</span>
+        </button>
+        <button type="button" class="preset-btn active" data-preset="noon">
+          <span>☀️</span>
+          <span>正午</span>
+        </button>
+        <button type="button" class="preset-btn" data-preset="sunset">
+          <span>🌇</span>
+          <span>傍晚</span>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-title">油畫 PBR 筆觸質感 <span class="badge">Impasto</span></div>
+      <div class="control-group">
+        <label>厚塗筆觸凹凸 (Bump) <span id="val-bump">0.09</span></label>
+        <input type="range" id="ctrl-bump" min="0" max="0.25" step="0.01" value="0.09" />
+      </div>
+      <div class="control-group">
+        <label>油畫清漆光澤 (Clearcoat) <span id="val-coat">0.65</span></label>
+        <input type="range" id="ctrl-coat" min="0" max="1" step="0.05" value="0.65" />
+      </div>
+      <div class="control-group">
+        <label>顏料粗糙度 (Roughness) <span id="val-rough">0.46</span></label>
+        <input type="range" id="ctrl-rough" min="0.1" max="0.95" step="0.05" value="0.46" />
+      </div>
+      <div class="control-group">
+        <label>陽光照射角度 (Sun Angle) <span id="val-sun">46°</span></label>
+        <input type="range" id="ctrl-sun" min="10" max="80" step="1" value="46" />
+      </div>
+      <button id="btn-reset" type="button">重置攝影機視角</button>
+    </div>
+  </div>
+
+  <div class="hint">滑鼠左鍵 / 單指：旋轉 ｜ 滾輪 / 雙指：縮放 ｜ 右鍵：平移</div>
+  <div id="error-box"></div>
+
+  <script>
+    // 錯誤顯示工具（取代 alert）
+    function showError(msg) {
+      const overlay = document.getElementById('loading-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      const box = document.getElementById('error-box');
+      if (box) {
+        box.textContent = msg;
+        box.style.display = 'block';
+      }
+    }
+
+    // 多重 CDN 容錯載入器
+    function loadScriptWithFallback(urls) {
+      return new Promise((resolve, reject) => {
+        let index = 0;
+        function tryNext() {
+          if (index >= urls.length) {
+            reject(new Error('所有 CDN 腳本皆無法載入'));
+            return;
+          }
+          const url = urls[index++];
+          const script = document.createElement('script');
+          script.src = url;
+          script.async = true;
+          script.onload = () => resolve(url);
+          script.onerror = () => {
+            script.remove();
+            tryNext();
+          };
+          document.head.appendChild(script);
+        }
+        tryNext();
+      });
+    }
+
+    // 內建輕量級滑鼠/觸控軌道控制器（若 OrbitControls CDN 失敗時自動接管）
+    function createFallbackControls(camera, domElement) {
+      const target = new THREE.Vector3(0, 2.35, -4.5);
+      const spherical = new THREE.Spherical();
+      const offset = new THREE.Vector3();
+      let isDragging = false;
+      let prevX = 0;
+      let prevY = 0;
+      let pinchDist = 0;
+
+      function syncFromCamera() {
+        offset.copy(camera.position).sub(target);
+        spherical.setFromVector3(offset);
+      }
+      syncFromCamera();
+
+      domElement.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        prevX = e.clientX;
+        prevY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+        spherical.theta -= dx * 0.006;
+        spherical.phi = Math.max(0.15, Math.min(Math.PI * 0.49, spherical.phi - dy * 0.006));
+      });
+      domElement.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        spherical.radius = Math.max(3.2, Math.min(48, spherical.radius + e.deltaY * 0.015));
+      }, { passive: false });
+
+      domElement.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          prevX = e.touches[0].clientX;
+          prevY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+      domElement.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && isDragging) {
+          const dx = e.touches[0].clientX - prevX;
+          const dy = e.touches[0].clientY - prevY;
+          prevX = e.touches[0].clientX;
+          prevY = e.touches[0].clientY;
+          spherical.theta -= dx * 0.007;
+          spherical.phi = Math.max(0.15, Math.min(Math.PI * 0.49, spherical.phi - dy * 0.007));
+        } else if (e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          if (pinchDist > 0) {
+            spherical.radius = Math.max(3.2, Math.min(48, spherical.radius - (dist - pinchDist) * 0.04));
+          }
+          pinchDist = dist;
+        }
+      }, { passive: true });
+      domElement.addEventListener('touchend', () => { isDragging = false; pinchDist = 0; });
+
+      return {
+        target,
+        update() {
+          offset.setFromSpherical(spherical);
+          camera.position.copy(target).add(offset);
+          camera.lookAt(target);
+        },
+        sync: syncFromCamera
+      };
+    }
+
+    function initApp() {
+      try {
+        if (typeof THREE === 'undefined') {
+          showError('Three.js 核心引擎未能載入，請確認網路連線後重新整理。');
+          return;
+        }
+
+        const container = document.getElementById('canvas-container');
+        const width = container.clientWidth || window.innerWidth;
+        const height = container.clientHeight || window.innerHeight;
+
+        // 1. 建立場景與霧氣
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#c8dce6');
+        scene.fog = new THREE.FogExp2('#c8dce6', 0.0115);
+
+        // 2. 相機設定（還原畫作中央運河往遠方地平線延伸的透視構圖）
+        const DEFAULT_CAM_POS = new THREE.Vector3(0.35, 3.85, 17.5);
+        const DEFAULT_TARGET = new THREE.Vector3(0, 2.35, -4.5);
+
+        const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 240);
+        camera.position.copy(DEFAULT_CAM_POS);
+
+        // 3. WebGL 渲染器設定
+        const renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setSize(width, height);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.appendChild(renderer.domElement);
+
+        // 4. OrbitControls 互動控制器（具備原生備援控制）
+        let controls;
+        let isFallbackControls = false;
+        if (typeof THREE.OrbitControls === 'function') {
+          controls = new THREE.OrbitControls(camera, renderer.domElement);
+          controls.target.copy(DEFAULT_TARGET);
+          controls.enableDamping = true;
+          controls.dampingFactor = 0.06;
+          controls.maxPolarAngle = Math.PI * 0.49;
+          controls.minDistance = 3.2;
+          controls.maxDistance = 48;
+          controls.update();
+        } else {
+          controls = createFallbackControls(camera, renderer.domElement);
+          controls.target.copy(DEFAULT_TARGET);
+          controls.sync();
+          isFallbackControls = true;
+        }
+
+        // 5. 燈光系統
+        const hemiLight = new THREE.HemisphereLight('#f2f8fc', '#594b3e', 0.95);
+        hemiLight.position.set(0, 30, 0);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight('#fff1d6', 1.88);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.set(2048, 2048);
+        sunLight.shadow.camera.near = 1;
+        sunLight.shadow.camera.far = 75;
+        const shadowRange = 26;
+        sunLight.shadow.camera.left = -shadowRange;
+        sunLight.shadow.camera.right = shadowRange;
+        sunLight.shadow.camera.top = shadowRange;
+        sunLight.shadow.camera.bottom = -shadowRange;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const fillLight = new THREE.DirectionalLight('#a8d0e6', 0.45);
+        fillLight.position.set(-14, 10, -10);
+        scene.add(fillLight);
+
+        let sunAzimuth = 0.62; // 水平方位角（隨早中晚切換）
+        function updateSunAngle(elevDeg) {
+          const elevRad = THREE.MathUtils.degToRad(elevDeg);
+          const dist = 28;
+          const y = Math.sin(elevRad) * dist;
+          const horiz = Math.cos(elevRad) * dist;
+          sunLight.position.set(Math.sin(sunAzimuth) * horiz, y, Math.cos(sunAzimuth) * horiz);
+        }
+        updateSunAngle(46);
+
+        // 6. 程序化厚塗油畫筆觸紋理生成器（相容全版本 Safari / WebView，不使用 ctx.roundRect）
+        const impastoMaterials = [];
+        const windowPaneMaterials = [];
+
+        function drawBrushStroke(ctx, x, y, len, thick, angle) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+          const r = Math.min(thick * 0.35, len * 0.25);
+          const x0 = -len / 2;
+          const y0 = -thick / 2;
+
+          ctx.beginPath();
+          ctx.moveTo(x0 + r, y0);
+          ctx.lineTo(x0 + len - r, y0);
+          ctx.quadraticCurveTo(x0 + len, y0, x0 + len, y0 + r);
+          ctx.lineTo(x0 + len, y0 + thick - r);
+          ctx.quadraticCurveTo(x0 + len, y0 + thick, x0 + len - r, y0 + thick);
+          ctx.lineTo(x0 + r, y0 + thick);
+          ctx.quadraticCurveTo(x0, y0 + thick, x0, y0 + thick - r);
+          ctx.lineTo(x0, y0 + r);
+          ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function createImpastoTextures(baseHex, strokeDirection = 'vertical', detailSeed = 1) {
+          const size = 256;
+          const colorCanvas = document.createElement('canvas');
+          const bumpCanvas = document.createElement('canvas');
+          colorCanvas.width = bumpCanvas.width = size;
+          colorCanvas.height = bumpCanvas.height = size;
+
+          const cCtx = colorCanvas.getContext('2d');
+          const bCtx = bumpCanvas.getContext('2d');
+
+          const baseColor = new THREE.Color(baseHex);
+          const hsl = { h: 0, s: 0, l: 0 };
+          baseColor.getHSL(hsl);
+
+          cCtx.fillStyle = baseHex;
+          cCtx.fillRect(0, 0, size, size);
+          bCtx.fillStyle = '#808080';
+          bCtx.fillRect(0, 0, size, size);
+
+          let seed = Math.floor(detailSeed * 9973) + 17;
+          const rand = () => {
+            seed = (seed * 16807) % 2147483647;
+            return (seed - 1) / 2147483646;
+          };
+
+          const strokeCount = 460;
+          for (let i = 0; i < strokeCount; i++) {
+            const x = rand() * size;
+            const y = rand() * size;
+            const len = 16 + rand() * 38;
+            const thick = 2.6 + rand() * 6.5;
+
+            let angle = 0;
+            if (strokeDirection === 'vertical') {
+              angle = Math.PI / 2 + (rand() - 0.5) * 0.25;
+            } else if (strokeDirection === 'horizontal') {
+              angle = (rand() - 0.5) * 0.24;
+            } else {
+              angle = rand() * Math.PI * 2;
+            }
+
+            const hShift = (rand() - 0.5) * 0.036;
+            const sShift = (rand() - 0.5) * 0.14;
+            const lShift = (rand() - 0.5) * 0.18;
+
+            const strokeColor = new THREE.Color().setHSL(
+              (hsl.h + hShift + 1) % 1,
+              THREE.MathUtils.clamp(hsl.s + sShift, 0, 1),
+              THREE.MathUtils.clamp(hsl.l + lShift, 0.08, 0.94)
+            );
+
+            cCtx.fillStyle = '#' + strokeColor.getHexString();
+            cCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+            cCtx.lineWidth = 1.0;
+            cCtx.globalAlpha = 0.72 + rand() * 0.28;
+            drawBrushStroke(cCtx, x, y, len, thick, angle);
+
+            const heightVal = Math.floor(100 + rand() * 150);
+            bCtx.fillStyle = `rgb(${heightVal},${heightVal},${heightVal})`;
+            bCtx.strokeStyle = 'rgba(252, 252, 252, 0.52)';
+            bCtx.lineWidth = 1.2;
+            bCtx.globalAlpha = 0.68;
+            drawBrushStroke(bCtx, x, y, len, thick, angle);
+          }
+
+          const map = new THREE.CanvasTexture(colorCanvas);
+          map.encoding = THREE.sRGBEncoding;
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+          const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+
+          return { map, bumpMap };
+        }
+
+        function createOilPBRMaterial(hex, options = {}) {
+          const {
+            direction = 'vertical',
+            seed = 1,
+            roughness = 0.46,
+            clearcoat = 0.65,
+            bumpScale = 0.09,
+            repeat = [1, 1]
+          } = options;
+
+          const { map, bumpMap } = createImpastoTextures(hex, direction, seed);
+          map.repeat.set(repeat[0], repeat[1]);
+          bumpMap.repeat.set(repeat[0], repeat[1]);
+
+          const mat = new THREE.MeshPhysicalMaterial({
+            map: map,
+            bumpMap: bumpMap,
+            bumpScale: bumpScale,
+            roughness: roughness,
+            roughnessMap: bumpMap,
+            metalness: 0.02,
+            clearcoat: clearcoat,
+            clearcoatRoughness: 0.26
+          });
+
+          impastoMaterials.push(mat);
+          return mat;
+        }
+
+        // 7. 運河水面與兩岸石板人行步道（自近端 z = 21 連續向遠方地平線 z = -125 延伸）
+        const waterTex = createImpastoTextures('#2b566b', 'horizontal', 77);
+        waterTex.map.repeat.set(2, 34);
+        waterTex.bumpMap.repeat.set(2, 34);
+
+        const waterMat = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color('#ffffff'),
+          map: waterTex.map,
+          bumpMap: waterTex.bumpMap,
+          bumpScale: 0.06,
+          roughness: 0.16,
+          metalness: 0.08,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.1
+        });
+
+        const waterMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(6.8, 146, 20, 80),
+          waterMat
+        );
+        waterMesh.rotation.x = -Math.PI / 2;
+        waterMesh.position.set(0, 0, -52);
+        waterMesh.receiveShadow = true;
+        scene.add(waterMesh);
+
+        const walkwayMat = createOilPBRMaterial('#e3d9c8', {
+          direction: 'horizontal',
+          seed: 12,
+          repeat: [1, 28]
+        });
+        const curbMat = createOilPBRMaterial('#4a3c31', {
+          direction: 'horizontal',
+          seed: 15,
+          repeat: [1, 28]
+        });
+
+        [-1, 1].forEach((side) => {
+          const walk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.55, 146), walkwayMat);
+          walk.position.set(side * 4.8, 0.25, -52);
+          walk.receiveShadow = true;
+          walk.castShadow = true;
+          scene.add(walk);
+
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.62, 146), curbMat);
+          curb.position.set(side * 3.3, 0.28, -52);
+          curb.receiveShadow = true;
+          scene.add(curb);
+        });
+
+        // 近端（對面陸地廣場 z = 21 ~ 28.5）承載搬移過來的三棟房屋；遠端不封閉讓河道無限延伸
+        const plazaWalkMat = createOilPBRMaterial('#e3d9c8', {
+          direction: 'horizontal',
+          seed: 18,
+          repeat: [4, 2]
+        });
+        const endCurbMat = createOilPBRMaterial('#4a3c31', {
+          direction: 'horizontal',
+          seed: 21,
+          repeat: [3, 1]
+        });
+
+        const nearPlaza = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.55, 7.5), plazaWalkMat);
+        nearPlaza.position.set(0, 0.25, 24.75);
+        nearPlaza.receiveShadow = true;
+        nearPlaza.castShadow = true;
+        scene.add(nearPlaza);
+
+        const nearCurb = new THREE.Mesh(new THREE.BoxGeometry(6.88, 0.62, 0.28), endCurbMat);
+        nearCurb.position.set(0, 0.28, 21.0);
+        nearCurb.receiveShadow = true;
+        scene.add(nearCurb);
+
+        // 8. 兩岸彩色油畫房屋建築群
+        const darkTrimMat = createOilPBRMaterial('#2b1e1a', { direction: 'vertical', seed: 99 });
+        const shutterRedMat = createOilPBRMaterial('#d63826', { direction: 'vertical', seed: 31 });
+        const shutterBlueMat = createOilPBRMaterial('#2a5c8a', { direction: 'vertical', seed: 32 });
+        const roofTerracottaMat = createOilPBRMaterial('#783324', { direction: 'horizontal', seed: 44 });
+
+        function createWindowGlassMat(isLitDefault = false) {
+          const mat = new THREE.MeshStandardMaterial({
+            color: '#25313d',
+            roughness: 0.25,
+            metalness: 0.1,
+            emissive: new THREE.Color('#ffaa33'),
+            emissiveIntensity: 0
+          });
+          mat.userData.canGlow = isLitDefault;
+          windowPaneMaterials.push(mat);
+          return mat;
+        }
+        const litGlassMat = createWindowGlassMat(true);
+        const dimGlassMat = createWindowGlassMat(false);
+
+        function createCanalHouse({
+          x,
+          z,
+          width,
+          height,
+          depth,
+          wallColor,
+          roofColor = '#783324',
+          shutterColor = 'dark',
+          hasBalcony = false,
+          rotY = 0,
+          seed = 1
+        }) {
+          const group = new THREE.Group();
+          group.position.set(x, 0.5, z);
+          group.rotation.y = rotY;
+
+          const wallMat = createOilPBRMaterial(wallColor, {
+            direction: 'vertical',
+            seed,
+            repeat: [1, 1.4]
+          });
+          const roofMat =
+            roofColor === '#783324'
+              ? roofTerracottaMat
+              : createOilPBRMaterial(roofColor, { direction: 'horizontal', seed: seed + 5 });
+
+          const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMat);
+          body.position.y = height / 2;
+          body.castShadow = true;
+          body.receiveShadow = true;
+          group.add(body);
+
+          const roofHeight = 1.15;
+          const maxDim = Math.max(width, depth);
+          const roofGeo = new THREE.ConeGeometry(maxDim * 0.74, roofHeight, 4);
+          const roof = new THREE.Mesh(roofGeo, roofMat);
+          roof.position.y = height + roofHeight / 2 - 0.05;
+          roof.rotation.y = Math.PI / 4;
+          roof.scale.set(width / maxDim, 1, depth / maxDim);
+          roof.castShadow = true;
+          group.add(roof);
+
+          const faceDir = x < 0 ? 1 : -1;
+          const faceX = faceDir * (width / 2 + 0.04);
+
+          const floors = Math.max(2, Math.floor(height / 2.2));
+          for (let f = 0; f < floors; f++) {
+            const wy = 1.2 + f * 2.1;
+            if (wy > height - 0.8) continue;
+
+            const cols = depth > 4.2 ? 2 : 1;
+            for (let c = 0; c < cols; c++) {
+              const wz = cols === 1 ? 0 : c === 0 ? -depth * 0.22 : depth * 0.22;
+
+              const winFrame = new THREE.Mesh(
+                new THREE.BoxGeometry(0.11, 1.15, 0.72),
+                darkTrimMat
+              );
+              winFrame.position.set(faceX, wy, wz);
+              group.add(winFrame);
+
+              const isWarmWin = ((seed + f + c) % 2 === 0);
+              const pane = new THREE.Mesh(
+                new THREE.BoxGeometry(0.13, 0.96, 0.54),
+                isWarmWin ? litGlassMat : dimGlassMat
+              );
+              pane.position.set(faceX + faceDir * 0.01, wy, wz);
+              group.add(pane);
+
+              if (f === 0 && shutterColor === 'red') {
+                const shutter = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.14, 1.1, 0.36),
+                  shutterRedMat
+                );
+                shutter.position.set(faceX + faceDir * 0.02, wy, wz - 0.52);
+                group.add(shutter);
+              } else if (shutterColor === 'blue') {
+                const shutter = new THREE.Mesh(
+                  new THREE.BoxGeometry(0.14, 1.1, 0.34),
+                  shutterBlueMat
+                );
+                shutter.position.set(faceX + faceDir * 0.02, wy, wz + 0.5);
+                group.add(shutter);
+              }
+            }
+          }
+
+          const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.65, 0.85), darkTrimMat);
+          door.position.set(faceX, 0.82, depth * 0.15);
+          group.add(door);
+
+          if (hasBalcony) {
+            const balc = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.15, 1.6), darkTrimMat);
+            balc.position.set(faceX + faceDir * 0.2, 2.3, 0);
+            group.add(balc);
+          }
+
+          scene.add(group);
+        }
+
+        // 左岸建築序列（沿著延伸河道向遠方排列）
+        const leftHouses = [
+          { z: 12.5,  width: 4.5, height: 6.8, depth: 3.4, wallColor: '#e86f2c', shutterColor: 'dark', seed: 101 },
+          { z: 8.2,   width: 4.6, height: 6.4, depth: 5.0, wallColor: '#e598a8', shutterColor: 'red', seed: 102 },
+          { z: 3.3,   width: 4.5, height: 5.9, depth: 4.6, wallColor: '#569ec9', shutterColor: 'dark', seed: 103 },
+          { z: -1.4,  width: 4.7, height: 5.6, depth: 4.6, wallColor: '#9e261b', shutterColor: 'blue', seed: 104 },
+          { z: -5.6,  width: 4.4, height: 5.0, depth: 3.6, wallColor: '#538c91', shutterColor: 'dark', seed: 105 },
+          { z: -9.5,  width: 4.8, height: 5.2, depth: 4.0, wallColor: '#b85d28', shutterColor: 'dark', hasBalcony: true, seed: 106 },
+          { z: -15.5, width: 4.5, height: 5.4, depth: 4.4, wallColor: '#e6a1b0', shutterColor: 'dark', seed: 107 },
+          { z: -20.6, width: 4.6, height: 4.9, depth: 4.6, wallColor: '#4c94bd', shutterColor: 'red', seed: 108 },
+          { z: -26.0, width: 4.5, height: 5.5, depth: 4.8, wallColor: '#d97828', shutterColor: 'dark', hasBalcony: true, seed: 109 },
+          { z: -31.8, width: 4.7, height: 4.8, depth: 5.0, wallColor: '#78b043', shutterColor: 'dark', seed: 110 },
+          { z: -38.0, width: 4.6, height: 5.2, depth: 5.4, wallColor: '#b53a2a', shutterColor: 'blue', seed: 111 },
+          { z: -45.0, width: 4.8, height: 4.7, depth: 6.0, wallColor: '#e8c438', shutterColor: 'dark', seed: 112 },
+          { z: -53.0, width: 4.8, height: 5.0, depth: 6.8, wallColor: '#e598a8', shutterColor: 'dark', seed: 113 },
+          { z: -62.0, width: 4.8, height: 4.8, depth: 7.4, wallColor: '#569ec9', shutterColor: 'dark', seed: 114 }
+        ];
+        leftHouses.forEach((h) => createCanalHouse({ x: -8.3, ...h }));
+
+        // 右岸建築序列（沿著延伸河道向遠方排列）
+        const rightHouses = [
+          { z: 11.2,  width: 4.6, height: 6.9, depth: 4.8, wallColor: '#f2d024', shutterColor: 'dark', seed: 201 },
+          { z: 6.2,   width: 4.5, height: 6.1, depth: 4.8, wallColor: '#76b82a', shutterColor: 'dark', seed: 202 },
+          { z: 1.5,   width: 4.7, height: 5.5, depth: 4.4, wallColor: '#69291e', shutterColor: 'dark', hasBalcony: true, seed: 203 },
+          { z: -2.7,  width: 4.4, height: 5.1, depth: 3.8, wallColor: '#e8c528', shutterColor: 'dark', seed: 204 },
+          { z: -6.4,  width: 4.5, height: 4.8, depth: 3.5, wallColor: '#c98ca7', shutterColor: 'dark', seed: 205 },
+          { z: -10.0, width: 4.6, height: 4.6, depth: 3.6, wallColor: '#bd3b28', shutterColor: 'dark', seed: 206 },
+          { z: -15.8, width: 4.5, height: 5.3, depth: 4.4, wallColor: '#569ec9', shutterColor: 'dark', seed: 207 },
+          { z: -21.0, width: 4.7, height: 5.0, depth: 4.8, wallColor: '#e598a8', shutterColor: 'red', hasBalcony: true, seed: 208 },
+          { z: -26.6, width: 4.6, height: 5.6, depth: 4.8, wallColor: '#538c91', shutterColor: 'dark', seed: 209 },
+          { z: -32.4, width: 4.5, height: 4.9, depth: 5.0, wallColor: '#e86f2c', shutterColor: 'dark', seed: 210 },
+          { z: -38.6, width: 4.7, height: 5.3, depth: 5.4, wallColor: '#9e261b', shutterColor: 'blue', seed: 211 },
+          { z: -45.5, width: 4.8, height: 4.8, depth: 6.0, wallColor: '#76b82a', shutterColor: 'dark', seed: 212 },
+          { z: -53.5, width: 4.8, height: 5.1, depth: 6.8, wallColor: '#f2d024', shutterColor: 'dark', seed: 213 },
+          { z: -62.5, width: 4.8, height: 4.7, depth: 7.4, wallColor: '#c98ca7', shutterColor: 'dark', seed: 214 }
+        ];
+        rightHouses.forEach((h) => createCanalHouse({ x: 8.3, ...h }));
+
+        // 搬移至對面陸地廣場上（z = 24.4）的三棟房屋（淺藍、粉紅、深棕金頂），面向運河 (-Z)
+        createCanalHouse({ x: -4.2, z: 24.4, width: 3.8, height: 4.6, depth: 4.0, wallColor: '#b7ced6', rotY: Math.PI / 2, seed: 303 });
+        createCanalHouse({ x: 0.0,  z: 24.4, width: 3.8, height: 4.8, depth: 4.4, wallColor: '#e8a2b0', shutterColor: 'red', rotY: Math.PI / 2, seed: 301 });
+        createCanalHouse({ x: 4.2,  z: 24.4, width: 3.8, height: 5.0, depth: 4.0, wallColor: '#422822', roofColor: '#e8b923', hasBalcony: true, rotY: Math.PI / 2, seed: 302 });
+
+        // 9. 運河小橋（中景與遠景各一座）、前景右側木欄杆與繫船木樁
+        const bridgeMat = createOilPBRMaterial('#78685a', { direction: 'horizontal', seed: 401 });
+        function createCanalBridge(bz) {
+          const bridgeGroup = new THREE.Group();
+          bridgeGroup.position.set(0, 0.65, bz);
+          const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.35, 2.2), bridgeMat);
+          bridgeDeck.castShadow = true;
+          bridgeDeck.receiveShadow = true;
+          bridgeGroup.add(bridgeDeck);
+
+          [-1.0, 1.0].forEach((rz) => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.65, 0.16), darkTrimMat);
+            rail.position.set(0, 0.45, rz);
+            bridgeGroup.add(rail);
+          });
+          scene.add(bridgeGroup);
+        }
+        createCanalBridge(-11.5);
+        createCanalBridge(-35.5);
+
+        // 前景右側棕紅色木欄杆
+        const fgRailMat = createOilPBRMaterial('#6e2c1d', { direction: 'horizontal', seed: 410 });
+        const fgTopBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 7.5), fgRailMat);
+        fgTopBar.position.set(3.45, 1.65, 11.5);
+        fgTopBar.castShadow = true;
+        scene.add(fgTopBar);
+
+        for (let pz = 8.2; pz <= 14.8; pz += 1.65) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.3, 0.18), fgRailMat);
+          post.position.set(3.45, 1.0, pz);
+          post.castShadow = true;
+          scene.add(post);
+        }
+
+        // 運河繫船木樁 (Briccole)
+        const polePositions = [
+          [-2.6, 9.5, -0.08], [-2.5, 5.2, 0.06], [-2.7, 1.0, -0.05], [-2.5, -4.5, 0.04],
+          [-2.6, -15.5, -0.06], [-2.5, -22.0, 0.05], [-2.6, -29.5, -0.04], [-2.5, -41.0, 0.05],
+          [2.6, 8.2, 0.09],  [2.5, 3.8, -0.07], [2.6, -1.5, 0.05], [2.4, -6.0, -0.04],
+          [2.5, -16.2, 0.06], [2.6, -23.5, -0.05], [2.5, -31.0, 0.04], [2.6, -42.5, -0.05]
+        ];
+        polePositions.forEach(([px, pz, tilt]) => {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.1, 8), darkTrimMat);
+          pole.position.set(px, 0.85, pz);
+          pole.rotation.z = tilt;
+          pole.castShadow = true;
+          scene.add(pole);
+        });
+
+        // 10. 精緻化威尼斯/布拉諾島木船模型
+        const boats = [];
+        const woodDeckMat = createOilPBRMaterial('#8c5832', { direction: 'horizontal', seed: 601 });
+        const whiteTrimMat = createOilPBRMaterial('#f2eee6', { direction: 'horizontal', seed: 602 });
+        const ropeMat = new THREE.MeshStandardMaterial({ color: '#cbb694', roughness: 0.85 });
+
+        function createHullShape(halfW, halfL) {
+          const s = new THREE.Shape();
+          s.moveTo(0, halfL);
+          s.bezierCurveTo(halfW * 0.72, halfL * 0.55, halfW, halfL * 0.15, halfW * 0.94, -halfL * 0.45);
+          s.quadraticCurveTo(halfW * 0.82, -halfL * 0.88, 0, -halfL);
+          s.quadraticCurveTo(-halfW * 0.82, -halfL * 0.88, -halfW * 0.94, -halfL * 0.45);
+          s.bezierCurveTo(-halfW, halfL * 0.15, -halfW * 0.72, halfL * 0.55, 0, halfL);
+          return s;
+        }
+
+        function createCanalBoat({
+          x,
+          z,
+          rotY,
+          hullColor,
+          trimColor,
+          canopyColor = null,
+          boatType = 'open',
+          length = 3.6,
+          width = 1.25,
+          poleX = null,
+          poleZ = null,
+          seed = 500
+        }) {
+          const boat = new THREE.Group();
+          boat.position.set(x, 0.08, z);
+          boat.rotation.y = rotY;
+
+          const hullMat = createOilPBRMaterial(hullColor, { direction: 'horizontal', seed });
+          const trimMat = createOilPBRMaterial(trimColor, { direction: 'horizontal', seed: seed + 3 });
+
+          const halfW = width * 0.5;
+          const halfL = length * 0.5;
+
+          const outerShape = createHullShape(halfW, halfL);
+          const hullGeo = new THREE.ExtrudeGeometry(outerShape, {
+            depth: 0.36,
+            bevelEnabled: true,
+            bevelSegments: 3,
+            steps: 1,
+            bevelSize: 0.06,
+            bevelThickness: 0.08
+          });
+          hullGeo.rotateX(Math.PI / 2);
+          const hullMesh = new THREE.Mesh(hullGeo, hullMat);
+          hullMesh.position.y = 0.28;
+          hullMesh.castShadow = true;
+          hullMesh.receiveShadow = true;
+          boat.add(hullMesh);
+
+          const gunwaleShape = createHullShape(halfW + 0.04, halfL + 0.04);
+          const gunwaleGeo = new THREE.ExtrudeGeometry(gunwaleShape, {
+            depth: 0.06,
+            bevelEnabled: true,
+            bevelSegments: 2,
+            bevelSize: 0.02,
+            bevelThickness: 0.02
+          });
+          gunwaleGeo.rotateX(Math.PI / 2);
+          const gunwaleMesh = new THREE.Mesh(gunwaleGeo, trimMat);
+          gunwaleMesh.position.y = 0.33;
+          gunwaleMesh.castShadow = true;
+          boat.add(gunwaleMesh);
+
+          const innerFloorShape = createHullShape(halfW * 0.82, halfL * 0.84);
+          const floorGeo = new THREE.ExtrudeGeometry(innerFloorShape, {
+            depth: 0.04,
+            bevelEnabled: false
+          });
+          floorGeo.rotateX(Math.PI / 2);
+          const floorMesh = new THREE.Mesh(floorGeo, woodDeckMat);
+          floorMesh.position.y = 0.16;
+          floorMesh.receiveShadow = true;
+          boat.add(floorMesh);
+
+          const bowDeckGeo = new THREE.BoxGeometry(width * 0.56, 0.05, length * 0.22);
+          const bowDeck = new THREE.Mesh(bowDeckGeo, woodDeckMat);
+          bowDeck.position.set(0, 0.31, halfL * 0.58);
+          boat.add(bowDeck);
+
+          const sternDeck = new THREE.Mesh(bowDeckGeo, woodDeckMat);
+          sternDeck.position.set(0, 0.31, -halfL * 0.58);
+          boat.add(sternDeck);
+
+          [-0.25, 0, 0.25].forEach((ratio) => {
+            const seat = new THREE.Mesh(
+              new THREE.BoxGeometry(width * 0.86, 0.045, 0.2),
+              woodDeckMat
+            );
+            seat.position.set(0, 0.27, halfL * ratio);
+            seat.castShadow = true;
+            boat.add(seat);
+          });
+
+          const bollard = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.035, 0.045, 0.18, 8),
+            darkTrimMat
+          );
+          bollard.position.set(0, 0.39, halfL * 0.72);
+          boat.add(bollard);
+
+          const prowFin = new THREE.Mesh(
+            new THREE.BoxGeometry(0.03, 0.32, 0.14),
+            whiteTrimMat
+          );
+          prowFin.position.set(0, 0.42, halfL * 0.94);
+          prowFin.rotation.x = 0.22;
+          boat.add(prowFin);
+
+          if (boatType === 'cabin') {
+            const cabinMat = createOilPBRMaterial(canopyColor || '#f0ede6', {
+              direction: 'horizontal',
+              seed: seed + 9
+            });
+            const cabinBody = new THREE.Mesh(
+              new THREE.BoxGeometry(width * 0.78, 0.44, length * 0.46),
+              cabinMat
+            );
+            cabinBody.position.set(0, 0.52, -0.08);
+            cabinBody.castShadow = true;
+            cabinBody.receiveShadow = true;
+            boat.add(cabinBody);
+
+            const roofCyl = new THREE.CylinderGeometry(
+              width * 0.41,
+              width * 0.41,
+              length * 0.48,
+              14,
+              1,
+              false,
+              0,
+              Math.PI
+            );
+            roofCyl.rotateZ(Math.PI / 2);
+            roofCyl.rotateY(Math.PI / 2);
+            roofCyl.scale(1, 0.32, 1);
+            const cabinRoof = new THREE.Mesh(roofCyl, cabinMat);
+            cabinRoof.position.set(0, 0.74, -0.08);
+            cabinRoof.castShadow = true;
+            boat.add(cabinRoof);
+
+            [-1, 1].forEach((side) => {
+              const sideWin = new THREE.Mesh(
+                new THREE.BoxGeometry(0.03, 0.2, length * 0.34),
+                shutterBlueMat
+              );
+              sideWin.position.set(side * (width * 0.395), 0.56, -0.08);
+              boat.add(sideWin);
+            });
+
+            const frontWin = new THREE.Mesh(
+              new THREE.BoxGeometry(width * 0.62, 0.22, 0.03),
+              shutterBlueMat
+            );
+            frontWin.position.set(0, 0.56, -0.08 + length * 0.232);
+            boat.add(frontWin);
+          } else if (boatType === 'canopy') {
+            const canvasMat = createOilPBRMaterial(canopyColor || '#e08b28', {
+              direction: 'horizontal',
+              seed: seed + 7
+            });
+            const postCoords = [
+              [-width * 0.36, -length * 0.22],
+              [width * 0.36, -length * 0.22],
+              [-width * 0.36, length * 0.18],
+              [width * 0.36, length * 0.18]
+            ];
+            postCoords.forEach(([px, pz]) => {
+              const p = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.02, 0.02, 0.56, 6),
+                darkTrimMat
+              );
+              p.position.set(px, 0.56, pz);
+              boat.add(p);
+            });
+
+            const canopyGeo = new THREE.CylinderGeometry(
+              width * 0.44,
+              width * 0.44,
+              length * 0.46,
+              14,
+              1,
+              false,
+              0,
+              Math.PI
+            );
+            canopyGeo.rotateZ(Math.PI / 2);
+            canopyGeo.rotateY(Math.PI / 2);
+            canopyGeo.scale(1, 0.28, 1);
+            const canopyMesh = new THREE.Mesh(canopyGeo, canvasMat);
+            canopyMesh.position.set(0, 0.84, -length * 0.02);
+            canopyMesh.castShadow = true;
+            boat.add(canopyMesh);
+          } else {
+            const oarShaft = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.022, 0.022, length * 0.68, 8),
+              woodDeckMat
+            );
+            oarShaft.rotation.x = Math.PI / 2 - 0.08;
+            oarShaft.rotation.z = 0.14;
+            oarShaft.position.set(0.12, 0.32, 0);
+            boat.add(oarShaft);
+          }
+
+          scene.add(boat);
+
+          if (poleX !== null && poleZ !== null) {
+            const bowWorldX = x + Math.sin(rotY) * (halfL * 0.72);
+            const bowWorldZ = z + Math.cos(rotY) * (halfL * 0.72);
+            const midX = (bowWorldX + poleX) * 0.5;
+            const midZ = (bowWorldZ + poleZ) * 0.5;
+
+            const ropeCurve = new THREE.QuadraticBezierCurve3(
+              new THREE.Vector3(bowWorldX, 0.46, bowWorldZ),
+              new THREE.Vector3(midX, 0.32, midZ),
+              new THREE.Vector3(poleX, 0.92, poleZ)
+            );
+            const ropeGeo = new THREE.TubeGeometry(ropeCurve, 12, 0.018, 6, false);
+            const ropeMesh = new THREE.Mesh(ropeGeo, ropeMat);
+            scene.add(ropeMesh);
+          }
+
+          boats.push({ mesh: boat, baseY: 0.08, phase: seed });
+        }
+
+        createCanalBoat({
+          x: 1.48,
+          z: 7.5,
+          rotY: 0.09,
+          hullColor: '#25668a',
+          trimColor: '#f2eee6',
+          canopyColor: '#ece8e0',
+          boatType: 'cabin',
+          length: 3.9,
+          width: 1.32,
+          poleX: 2.6,
+          poleZ: 8.2,
+          seed: 501
+        });
+
+        createCanalBoat({
+          x: 1.38,
+          z: 2.6,
+          rotY: -0.06,
+          hullColor: '#5c2c1d',
+          trimColor: '#f0c430',
+          canopyColor: '#e08b28',
+          boatType: 'canopy',
+          length: 3.3,
+          width: 1.15,
+          poleX: 2.5,
+          poleZ: 3.8,
+          seed: 502
+        });
+
+        createCanalBoat({
+          x: -1.58,
+          z: 6.3,
+          rotY: 0.07,
+          hullColor: '#7a2b1d',
+          trimColor: '#45a398',
+          boatType: 'open',
+          length: 3.6,
+          width: 1.16,
+          poleX: -2.5,
+          poleZ: 5.2,
+          seed: 503
+        });
+
+        createCanalBoat({
+          x: -1.48,
+          z: 1.9,
+          rotY: -0.05,
+          hullColor: '#3b2820',
+          trimColor: '#e3b232',
+          canopyColor: '#d9a72e',
+          boatType: 'canopy',
+          length: 3.1,
+          width: 1.08,
+          poleX: -2.7,
+          poleZ: 1.0,
+          seed: 504
+        });
+
+        createCanalBoat({
+          x: 1.35,
+          z: -16.8,
+          rotY: 0.06,
+          hullColor: '#69291e',
+          trimColor: '#f2eee6',
+          canopyColor: '#569ec9',
+          boatType: 'canopy',
+          length: 3.4,
+          width: 1.15,
+          poleX: 2.5,
+          poleZ: -16.2,
+          seed: 505
+        });
+
+        createCanalBoat({
+          x: -1.42,
+          z: -22.6,
+          rotY: -0.04,
+          hullColor: '#25668a',
+          trimColor: '#e8c528',
+          boatType: 'open',
+          length: 3.2,
+          width: 1.1,
+          poleX: -2.5,
+          poleZ: -22.0,
+          seed: 506
+        });
+
+        // 11. 多時段油畫筆觸天空穹頂生成器
+        const skyCanvas = document.createElement('canvas');
+        skyCanvas.width = 512;
+        skyCanvas.height = 256;
+        const sCtx = skyCanvas.getContext('2d');
+        const skyTex = new THREE.CanvasTexture(skyCanvas);
+        skyTex.encoding = THREE.sRGBEncoding;
+
+        const skyDome = new THREE.Mesh(
+          new THREE.SphereGeometry(115, 32, 24),
+          new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+        );
+        scene.add(skyDome);
+
+        function paintImpastoSky(topColor, midColor, bottomColor, cloudColors) {
+          const grad = sCtx.createLinearGradient(0, 0, 0, 256);
+          grad.addColorStop(0, topColor);
+          grad.addColorStop(0.55, midColor);
+          grad.addColorStop(1, bottomColor);
+          sCtx.globalAlpha = 1;
+          sCtx.fillStyle = grad;
+          sCtx.fillRect(0, 0, 512, 256);
+
+          let s = 4219;
+          const rand = () => {
+            s = (s * 16807) % 2147483647;
+            return (s - 1) / 2147483646;
+          };
+
+          for (let i = 0; i < 260; i++) {
+            const cx = rand() * 512;
+            const cy = 24 + rand() * 130;
+            const cw = 24 + rand() * 62;
+            const ch = 6 + rand() * 16;
+            sCtx.fillStyle = cloudColors[Math.floor(rand() * cloudColors.length)];
+            sCtx.globalAlpha = 0.25 + rand() * 0.36;
+            sCtx.beginPath();
+            sCtx.ellipse(cx, cy, cw, ch, (rand() - 0.5) * 0.32, 0, Math.PI * 2);
+            sCtx.fill();
+          }
+          skyTex.needsUpdate = true;
+        }
+
+        // 12. 早、中、傍晚三種光影與油畫色彩情境預設
+        const ctrlSun = document.getElementById('ctrl-sun');
+        const valSun = document.getElementById('val-sun');
+
+        const TIME_PRESETS = {
+          morning: {
+            label: '清新早晨',
+            bgColor: '#d9e3eb',
+            fogColor: '#d9e3eb',
+            fogDensity: 0.0135,
+            hemiSky: '#fff4eb',
+            hemiGround: '#596370',
+            hemiIntensity: 0.9,
+            sunColor: '#ffdcb8',
+            sunIntensity: 1.55,
+            sunElev: 25,
+            sunAzimuth: 1.25,
+            fillColor: '#9ec4e2',
+            fillIntensity: 0.55,
+            waterTint: '#c8dce3',
+            exposure: 1.04,
+            windowGlow: 0.15,
+            sky: [
+              '#8bbad9',
+              '#d8e4ec',
+              '#f5e1d8',
+              ['#f5d0c5', '#f7e6dc', '#b8cde0', '#ffffff', '#e6b8b8']
+            ]
+          },
+          noon: {
+            label: '正午艷陽',
+            bgColor: '#c8dce6',
+            fogColor: '#c8dce6',
+            fogDensity: 0.0115,
+            hemiSky: '#f2f8fc',
+            hemiGround: '#594b3e',
+            hemiIntensity: 0.95,
+            sunColor: '#fff1d6',
+            sunIntensity: 1.88,
+            sunElev: 46,
+            sunAzimuth: 0.62,
+            fillColor: '#a8d0e6',
+            fillIntensity: 0.45,
+            waterTint: '#ffffff',
+            exposure: 1.08,
+            windowGlow: 0.0,
+            sky: [
+              '#9ec9de',
+              '#d5e6ed',
+              '#e8eef0',
+              ['#cfaeb2', '#dfc3c4', '#b89ea3', '#ffffff', '#63b8d9']
+            ]
+          },
+          sunset: {
+            label: '金黃傍晚',
+            bgColor: '#d99a78',
+            fogColor: '#cf8c6c',
+            fogDensity: 0.013,
+            hemiSky: '#ffb88c',
+            hemiGround: '#3d2836',
+            hemiIntensity: 0.82,
+            sunColor: '#ff7b38',
+            sunIntensity: 2.15,
+            sunElev: 18,
+            sunAzimuth: -1.15,
+            fillColor: '#7a689c',
+            fillIntensity: 0.52,
+            waterTint: '#f2b89b',
+            exposure: 1.02,
+            windowGlow: 1.35,
+            sky: [
+              '#596894',
+              '#d9826c',
+              '#f7be7c',
+              ['#f59e6c', '#e06d5c', '#8c6b94', '#ffd28a', '#b85d6f']
+            ]
+          }
+        };
+
+        function applyTimePreset(key) {
+          const p = TIME_PRESETS[key];
+          if (!p) return;
+
+          document.getElementById('current-mood-label').textContent = p.label;
+
+          scene.background.set(p.bgColor);
+          scene.fog.color.set(p.fogColor);
+          scene.fog.density = p.fogDensity;
+
+          hemiLight.color.set(p.hemiSky);
+          hemiLight.groundColor.set(p.hemiGround);
+          hemiLight.intensity = p.hemiIntensity;
+
+          sunLight.color.set(p.sunColor);
+          sunLight.intensity = p.sunIntensity;
+          sunAzimuth = p.sunAzimuth;
+          ctrlSun.value = p.sunElev;
+          valSun.textContent = `${p.sunElev}°`;
+          updateSunAngle(p.sunElev);
+
+          fillLight.color.set(p.fillColor);
+          fillLight.intensity = p.fillIntensity;
+
+          waterMat.color.set(p.waterTint);
+          renderer.toneMappingExposure = p.exposure;
+
+          windowPaneMaterials.forEach((m) => {
+            m.emissiveIntensity = m.userData.canGlow ? p.windowGlow : p.windowGlow * 0.15;
+          });
+
+          paintImpastoSky(p.sky[0], p.sky[1], p.sky[2], p.sky[3]);
+        }
+
+        applyTimePreset('noon');
+
+        // 13. UI 收合切換與控制事件綁定
+        const uiWrapper = document.getElementById('ui-wrapper');
+        const toggleBtn = document.getElementById('toggle-panel-btn');
+        const uiPanel = document.getElementById('ui-panel');
+
+        toggleBtn.addEventListener('click', () => {
+          const isCollapsed = uiPanel.classList.toggle('collapsed');
+          uiWrapper.classList.toggle('expanded', !isCollapsed);
+          toggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+        });
+
+        const presetBtns = document.querySelectorAll('.preset-btn');
+        presetBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            presetBtns.forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            applyTimePreset(btn.dataset.preset);
+          });
+        });
+
+        const ctrlBump = document.getElementById('ctrl-bump');
+        const ctrlCoat = document.getElementById('ctrl-coat');
+        const ctrlRough = document.getElementById('ctrl-rough');
+        const btnReset = document.getElementById('btn-reset');
+
+        ctrlBump.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          document.getElementById('val-bump').textContent = val.toFixed(2);
+          impastoMaterials.forEach((m) => { m.bumpScale = val; });
+        });
+
+        ctrlCoat.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          document.getElementById('val-coat').textContent = val.toFixed(2);
+          impastoMaterials.forEach((m) => { m.clearcoat = val; });
+        });
+
+        ctrlRough.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          document.getElementById('val-rough').textContent = val.toFixed(2);
+          impastoMaterials.forEach((m) => { m.roughness = val; });
+        });
+
+        ctrlSun.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          valSun.textContent = `${val}°`;
+          updateSunAngle(val);
+        });
+
+        btnReset.addEventListener('click', () => {
+          camera.position.copy(DEFAULT_CAM_POS);
+          controls.target.copy(DEFAULT_TARGET);
+          if (isFallbackControls && controls.sync) {
+            controls.sync();
+          }
+          controls.update();
+        });
+
+        // 14. 視窗尺寸自適應
+        function onWindowResize() {
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h);
+        }
+        window.addEventListener('resize', onWindowResize);
+
+        // 15. 動畫主迴圈（首幀渲染完畢即隱藏載入遮罩）
+        const clock = new THREE.Clock();
+        let firstFrameRendered = false;
+
+        function animate() {
+          requestAnimationFrame(animate);
+          const t = clock.getElapsedTime();
+
+          waterTex.map.offset.y = t * 0.03;
+          waterTex.bumpMap.offset.y = t * 0.03;
+          waterTex.bumpMap.offset.x = Math.sin(t * 0.4) * 0.02;
+
+          boats.forEach((b) => {
+            b.mesh.position.y = b.baseY + Math.sin(t * 1.55 + b.phase) * 0.024;
+            b.mesh.rotation.z = Math.sin(t * 1.25 + b.phase) * 0.032;
+            b.mesh.rotation.x = Math.cos(t * 1.05 + b.phase) * 0.016;
+          });
+
+          controls.update();
+          renderer.render(scene, camera);
+
+          if (!firstFrameRendered) {
+            firstFrameRendered = true;
+            const overlay = document.getElementById('loading-overlay');
+            if (overlay) overlay.classList.add('hidden');
+          }
+        }
+
+        animate();
+      } catch (err) {
+        console.error(err);
+        showError('3D 場景初始化發生錯誤：' + err.message);
+      }
+    }
+
+    // 啟動多重 CDN 載入流程
+    window.addEventListener('load', () => {
+      loadScriptWithFallback([
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+        'https://unpkg.com/three@0.128.0/build/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+      ])
+        .then(() => {
+          return loadScriptWithFallback([
+            'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js',
+            'https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js'
+          ]).catch(() => {
+            // 若 OrbitControls 載入失敗，initApp 會自動啟用內建滑鼠/觸控軌道控制器
+            return null;
+          });
+        })
+        .then(() => {
+          initApp();
+        })
+        .catch((err) => {
+          showError('無法載入 3D 渲染引擎，請檢查網路連線後重試。(' + err.message + ')');
+        });
+    });
+  </script>
+</body>
+</html>
